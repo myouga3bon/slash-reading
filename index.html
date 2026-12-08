@@ -88,6 +88,15 @@ html,body{overscroll-behavior:none}
 .cell.ok .word{color:var(--ok)} .cell.ng .word{color:var(--ng)}
 .ja{height:calc(var(--wfs,26px)*.87);font-size:calc(var(--wfs,26px)*.57);line-height:calc(var(--wfs,26px)*.73);color:#fff;visibility:hidden;margin-top:0;padding-left:0;text-align:left;white-space:nowrap}
 .cell.done .ja{visibility:visible}
+#pcard .spk{border:none!important;background:transparent!important;color:#a9d8f5!important;border-radius:0!important;width:calc(var(--wfs,26px)*.95)!important;height:calc(var(--wfs,26px)*.95)!important;min-width:22px!important;min-height:22px!important;padding:0!important}
+#pcard .spk:hover{color:#d4ecfb!important}
+.fest{position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden}
+.fest .glow{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(255,241,220,.35),rgba(255,214,165,.12) 40%,rgba(0,0,0,0) 70%);animation:festglow 1.8s ease-out forwards}
+@keyframes festglow{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+.fest .lf{position:absolute;top:-30px;width:12px;height:24px;border-radius:50% 50% 50% 50%/70% 70% 30% 30%;opacity:.95;animation:festfall var(--d,2.4s) cubic-bezier(.3,.6,.5,1) var(--dl,0s) forwards}
+@keyframes festfall{0%{transform:translate(0,0) rotate(var(--r0,0deg))}100%{transform:translate(var(--dx,0px),110vh) rotate(var(--r1,360deg));opacity:.85}}
+.fest .msg{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) scale(.4);font-family:"Kosugi Maru",sans-serif;font-size:clamp(26px,8vw,44px);color:#fff1dc;text-shadow:0 0 12px rgba(249,193,89,.9),0 0 3px #8a5c33;white-space:nowrap;animation:festmsg 2s ease-out forwards}
+@keyframes festmsg{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}30%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
 #pcard .spk{flex:0 0 auto;align-self:center;border:1.5px solid #9ccc65;background:#fff1dc;color:#8a5c33;border-radius:50%;width:calc(var(--wfs,26px)*1.15);height:calc(var(--wfs,26px)*1.15);min-width:26px;min-height:26px;font-size:calc(var(--wfs,26px)*.6);line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-right:2px}
 #pcard .spk:active{transform:scale(.92)}
 #pcard.qview .kana,#pcard.qview .cell .ja,#pcard.qview .cell.done .ja{display:none!important}#pcard.qview .sentence{row-gap:6px}
@@ -1282,7 +1291,7 @@ const disp=k=>CAP.has(k)?k.charAt(0).toUpperCase()+k.slice(1):k;
 
 /* ===== 保存 ===== */
 let mem={words:{},sents:{}};
-const CFG_DEF={clearN:3,ngPct:10,setS:5,setP:3,qng:0,kana:1,slashSnd:1};
+const CFG_DEF={clearN:3,ngPct:10,setS:5,setP:3,qng:0,kana:1,slashSnd2:6};
 const cfg=()=>Object.assign({},CFG_DEF,mem.cfg||{});
 function load(){ try{const s=localStorage.getItem("slashstock_v1"); if(s) mem=JSON.parse(s);}catch(e){} }
 function save(){ try{localStorage.setItem("slashstock_v1",JSON.stringify(mem));}catch(e){} }
@@ -1474,11 +1483,19 @@ function _nz(ac,t,dur,type,f0,f1,q,vol){ const s=ac.createBufferSource(); s.buff
   s.connect(f); f.connect(g); g.connect(ac.destination); s.start(t); s.stop(t+dur+.02); }
 function _tn(ac,t,dur,type,f0,f1,vol){ const o=ac.createOscillator(), g=ac.createGain(); o.type=type; o.frequency.setValueAtTime(f0,t); if(f1) o.frequency.exponentialRampToValueAtTime(f1,t+dur);
   g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+.005); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+dur+.02); }
+function _bus(ac){ if(!ac.__bus){ const inp=ac.createGain(); inp.connect(ac.destination); const d=ac.createDelay(); d.delayTime.value=.13; const fb=ac.createGain(); fb.gain.value=.32; const lp=ac.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=4500; const wet=ac.createGain(); wet.gain.value=.35;
+  inp.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(ac.destination); ac.__bus=inp; } return ac.__bus; }
+function _bt(ac,t,dur,f,vol){ const o=ac.createOscillator(), g=ac.createGain(); o.type="sine"; o.frequency.value=f; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+.004); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g); g.connect(_bus(ac)); o.start(t); o.stop(t+dur+.05); }
+function _shara(ac,t,notes,step,dur,v,sh){ notes.forEach((f,i)=>[[1,1],[2.76,.45],[5.4,.25],[8.93,.12]].forEach(([r,a])=>_bt(ac,t+i*step,dur/r**.3,f*r,v*a)));
+  if(sh){ const s=ac.createBufferSource(); s.buffer=_noise(ac); const fl=ac.createBiquadFilter(); fl.type="highpass"; fl.frequency.value=7000; const g=ac.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(.08,t+.02); g.gain.exponentialRampToValueAtTime(0.0001,t+sh); s.connect(fl); fl.connect(g); g.connect(_bus(ac)); s.start(t); s.stop(t+sh+.05); } }
+/* 全部わかった（すべて下フリック）ときの長いシャララン */
+function finSE(){ if(!sel.sound) return; const ac=audio(); if(!ac) return; try{ _shara(ac,ac.currentTime+.05,[1047,1175,1319,1568,1760,2093,2349,2637,3136],.05,1.4,.065,.6); }catch(e){} }
 function slashSE(force){
-  if(!sel.sound && !force) return; const v=cfg().slashSnd; if(!v) return;
+  if(!sel.sound && !force) return; const v=cfg().slashSnd2; if(!v) return;
   const ac=audio(); if(!ac) return;
   try{ const t=ac.currentTime+0.01;
-    if(v===1){ _nz(ac,t,.08,"bandpass",2500,7500,1.2,.45); _tn(ac,t+.06,.1,"triangle",1500,480,.28); _nz(ac,t+.06,.03,"highpass",3500,0,1,.25); }      // シュパン
+    if(v===6){ _shara(ac,t,[2352,2640,3140,3524,3956,4704],.03,.5,.06,.25); }
+    else if(v===1){ _nz(ac,t,.08,"bandpass",2500,7500,1.2,.45); _tn(ac,t+.06,.1,"triangle",1500,480,.28); _nz(ac,t+.06,.03,"highpass",3500,0,1,.25); }      // シュパン
     else if(v===2){ _nz(ac,t,.04,"highpass",4200,0,1,.55); _tn(ac,t,.06,"sine",2800,900,.3); }                                                      // スパッ
     else if(v===3){ _nz(ac,t,.18,"bandpass",900,6500,2.5,.5); }                                                                                   // シュッ（風切り）
     else if(v===4){ _nz(ac,t,.03,"highpass",5000,0,1,.4); [[3200,.12],[4800,.07],[6400,.04]].forEach(([f,vv])=>_tn(ac,t+.01,.5,"sine",f,0,vv)); }   // シャキーン
@@ -1499,7 +1516,7 @@ function kiran(){
     });
   }catch(e){}
 }
-function celebrate(card){ chime(); }
+function celebrate(card){ finSE(); }
 
 /* ===== 状態 ===== */
 const app=document.getElementById("app");
@@ -1588,13 +1605,24 @@ function poyon(){
     o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.36);
   }catch(e){}
 }
+function festival(){
+  const f=document.createElement("div"); f.className="fest";
+  const cols=["#a9d8f5","#c4eab0","#ffd6a5","#ffb3ba","#f9c159","#9ccc65","#fff1dc"];
+  let h='<div class="glow"></div>';
+  for(let i=0;i<46;i++){ const x=Math.random()*100, d=(1.8+Math.random()*1.6).toFixed(2), dl=(Math.random()*.6).toFixed(2), dx=Math.round(Math.random()*160-80), r0=Math.round(Math.random()*360), r1=r0+Math.round(Math.random()*540-270), sc=(.6+Math.random()*.8).toFixed(2);
+    h+=`<span class="lf" style="left:${x}%;background:${cols[i%cols.length]};--d:${d}s;--dl:${dl}s;--dx:${dx}px;--r0:${r0}deg;--r1:${r1}deg;width:${Math.round(12*sc)}px;height:${Math.round(24*sc)}px"></span>`; }
+  h+='<div class="msg">葉っぱがふえた！</div>';
+  f.innerHTML=h; document.body.appendChild(f);
+  setTimeout(()=>f.remove(),3600);
+  setTimeout(()=>{ try{ finSE(); }catch(e){} },350);
+}
 function playGrow(){
   const ks=Object.keys(justGrew); if(!ks.length) return;
   let any=false;
   ks.forEach(k=>{ const b=app.querySelector('.gc[data-k="'+k+'"]'); if(!b) return;
     b.classList.remove("grow"); void b.offsetWidth; b.classList.add("grow"); any=true; });
   justGrew={};
-  if(any) setTimeout(poyon,180);
+  if(any){ setTimeout(poyon,180); festival(); }
 }
 /* ===== きょうのおすすめ（約15分） ===== */
 const todayStr=()=>{ const d=new Date(); return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate(); };
@@ -1678,7 +1706,7 @@ function home(){
       </div>
     </div>`}
     
-    ${isTA()?`<div class="row" style="margin-top:12px"><button class="btn" id="start">スタート</button></div>`:""}<div class="row" style="margin-top:12px"><button class="btn small sec" id="rulesBtn">${sel.rules?"▲ とじる":"📖 アプリのしくみ"}</button></div>${sel.rules?`<div class="card rules"><div class="qh">アプリのしくみ</div><ul><li><b>はじめ方</b><ul><li>マスを押すとスタート</li><li>行・列の見出しを押すと、まとめて練習</li></ul></li><li><b>レベル</b><ul><li>５級 中1全体／４級 中2初級／３級 中2全体</li><li>２級 中3初級／１級 高校入試／Ｓ級 5文だけ</li></ul></li><li><b>語数</b><ul><li>①3〜5語 ②6〜8語 ③9〜11語 ④12〜14語 ⑤15語以上</li><li>a・an・the は数えない</li></ul></li><li><b>読み方</b><ul><li>下にフリック＝わかる</li><li>上にフリック＝わからない</li><li>単語をタップ＝発音を聞く</li><li>英文の左の🔊＝英文全体を聞く</li><li>かたまりを全部フリックすると、スラッシュが「シュパン」と出る（音は設定で5種類から選べる）</li><li>クイズのときも英文は表示される（訳とカタカナは消える）</li></ul></li><li><b>1セット</b><ul><li>1文：${cfg().setS}問</li><li>2文以上の長文：${cfg().setP}問</li><li>クイズ：1〜3文は1問、4文以上は2問</li></ul></li><li><b>セットのクリア</b><ul><li>わからない単語：全体の${cfg().ngPct?pctTxt(cfg().ngPct)+"まで":"0（1つもなし）"}</li><li>クイズ：${cfg().qng?"まちがい"+cfg().qng+"問まで":"全問正解"}</li></ul></li><li><b>マスの進み方</b><ul><li>${CLEAR_N}セットクリアで次の文数へ</li><li>1文 水色 → 2文 オレンジ → 3文 緑 → 4文 ピンク</li><li>クリアするたびに葉っぱが大きくなる</li><li>全部終わると「clear」</li></ul></li><li><b>マイチェック</b><ul><li>わからなかった単語 → マイ単語BOX</li><li>わからない単語があった1文 → マイ英文BOX</li><li>マイ英文BOXの文は、3回続けてノーミスで読めると「覚えた」ボタンが出て、消せるようになる</li></ul></li><li><b>TA1〜3</b><ul><li>タイムアタック。読みはじめからクイズに答え終わるまでの時間で、1分に何語読めるかを測る</li><li>TAボタンの左に、いちばんよい記録のランク（星1〜5）が出る</li></ul></li><li><b>本日のおすすめ</b><ul><li>「本日のおすすめ」を押すと、いまの進み具合から約15分のメニューを作る</li><li>マイ英文BOXの復習 → 育てている途中のマス → 時間が余ればタイムアタック の順</li><li>「本日のおすすめ」を押すと、まず「ふつう（15分）」のメニューが出る。となりの「小盛り（10分）」「大盛り（20分）」を押すと、そのコースに切りかわる（やった分は残る）</li><li>やった記録はその日のうちは残る（とじても消えない）</li><li>クリアしたステップはピンクの「clear」、クリアできなかったステップは ↻ でやり直せる。予定時間のとなりに実際の時間が出る</li></ul></li><li><b>設定</b><ul><li>右上の「⚙ 設定」で、クリアの条件や問題数を変えられる</li></ul></li></ul></div>`:""}`;
+    ${isTA()?`<div class="row" style="margin-top:12px"><button class="btn" id="start">スタート</button></div>`:""}<div class="row" style="margin-top:12px"><button class="btn small sec" id="rulesBtn">${sel.rules?"▲ とじる":"📖 アプリのしくみ"}</button></div>${sel.rules?`<div class="card rules"><div class="qh">アプリのしくみ</div><ul><li><b>はじめ方</b><ul><li>マスを押すとスタート</li><li>行・列の見出しを押すと、まとめて練習</li></ul></li><li><b>レベル</b><ul><li>５級 中1全体／４級 中2初級／３級 中2全体</li><li>２級 中3初級／１級 高校入試／Ｓ級 5文だけ</li></ul></li><li><b>語数</b><ul><li>①3〜5語 ②6〜8語 ③9〜11語 ④12〜14語 ⑤15語以上</li><li>a・an・the は数えない</li></ul></li><li><b>読み方</b><ul><li>下にフリック＝わかる</li><li>上にフリック＝わからない</li><li>単語をタップ＝発音を聞く</li><li>英文の左の🔊＝英文全体を聞く</li><li>かたまりを全部フリックすると、スラッシュが「シャララン」と出る（音は設定で選べる）。全部わかったときは長いシャララン</li><li>クイズのときも英文は表示される（訳とカタカナは消える）</li></ul></li><li><b>1セット</b><ul><li>1文：${cfg().setS}問</li><li>2文以上の長文：${cfg().setP}問</li><li>クイズ：1〜3文は1問、4文以上は2問</li></ul></li><li><b>セットのクリア</b><ul><li>わからない単語：全体の${cfg().ngPct?pctTxt(cfg().ngPct)+"まで":"0（1つもなし）"}</li><li>クイズ：${cfg().qng?"まちがい"+cfg().qng+"問まで":"全問正解"}</li></ul></li><li><b>マスの進み方</b><ul><li>${CLEAR_N}セットクリアで次の文数へ</li><li>1文 水色 → 2文 オレンジ → 3文 緑 → 4文 ピンク</li><li>クリアするたびに葉っぱが大きくなる</li><li>全部終わると「clear」</li></ul></li><li><b>マイチェック</b><ul><li>わからなかった単語 → マイ単語BOX</li><li>わからない単語があった1文 → マイ英文BOX</li><li>マイ英文BOXの文は、3回続けてノーミスで読めると「覚えた」ボタンが出て、消せるようになる</li></ul></li><li><b>TA1〜3</b><ul><li>タイムアタック。読みはじめからクイズに答え終わるまでの時間で、1分に何語読めるかを測る</li><li>TAボタンの左に、いちばんよい記録のランク（星1〜5）が出る</li></ul></li><li><b>本日のおすすめ</b><ul><li>「本日のおすすめ」を押すと、いまの進み具合から約15分のメニューを作る</li><li>マイ英文BOXの復習 → 育てている途中のマス → 時間が余ればタイムアタック の順</li><li>「本日のおすすめ」を押すと、まず「ふつう（15分）」のメニューが出る。となりの「小盛り（10分）」「大盛り（20分）」を押すと、そのコースに切りかわる（やった分は残る）</li><li>やった記録はその日のうちは残る（とじても消えない）</li><li>クリアしたステップはピンクの「clear」、クリアできなかったステップは ↻ でやり直せる。予定時間のとなりに実際の時間が出る</li></ul></li><li><b>設定</b><ul><li>右上の「⚙ 設定」で、クリアの条件や問題数を変えられる</li></ul></li></ul></div>`:""}`;
   if(!isTA()) [...sel.cells].forEach(k=>{ if(!cellState(k).items.length) sel.cells.delete(k); });
   app.querySelectorAll(".np").forEach(b=>b.onclick=()=>{sel.n=(sel.n===b.dataset.n)?0:b.dataset.n; sel.cells.clear(); home();});
   const cellKeys=()=>[...app.querySelectorAll(".gc:not(.nodata)")].map(e=>e.dataset.k);
@@ -1737,7 +1765,7 @@ function practice(){ document.body.classList.remove("pg-home"); comboN=0;
   let wi=0;
   it.sents.forEach((s,si)=>{
     const box=document.createElement("div"); box.className="sentence"; pc.appendChild(box);
-    { const sp=document.createElement("button"); sp.className="spk"; sp.type="button"; sp.setAttribute("aria-label","英文を読む"); sp.textContent="🔊";
+    { const sp=document.createElement("button"); sp.className="spk"; sp.type="button"; sp.setAttribute("aria-label","英文を読む"); sp.innerHTML='<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/></svg>';
       sp.addEventListener("pointerdown",e=>{ e.stopPropagation(); audio(); unlockSpeech(); });
       sp.onclick=e=>{ e.stopPropagation(); const tx=(s.en||s.tokens.filter(t=>!t.slash).map(t=>t.w).join(" ")).replace(/ \/ /g," ").replace(/\//g," ").replace(/_/g," ").replace(/\s+/g," ").trim(); say(tx,"en-US",.9,pickVoice("en")); };
       box.appendChild(sp); }
@@ -1813,6 +1841,7 @@ function evalSentence(s,ans,ms){
   const label="",cls="";
   return {label,cls,score,ok,n,sec,exp,w,pts:Math.round(score*w)};
 }
+function allOkNow(){ const it=queue[qi]; if(!it) return false; for(let k=0;k<it.n;k++) if(ans[k]!=="ok") return false; return true; }
 function refreshSlashes(){
   const it=queue[qi]; let wi=0;
   it.sents.forEach((s,si)=>{
@@ -1824,14 +1853,14 @@ function refreshSlashes(){
     chunks.forEach(ch=>{
       let all=true; for(let k=ch.from;k<ch.end;k++) if(!ans[k]) all=false;
       const el=document.getElementById(ch.slashId);
-      if(all && !el.classList.contains("show")){ el.classList.add("show"); setTimeout(()=>slashSE(),110); }
+      if(all && !el.classList.contains("show")){ el.classList.add("show"); if(!allOkNow()) setTimeout(()=>slashSE(),110); }
       if(!all) el.classList.remove("show");
     });
   });
   const n=it.n; let done=0; for(let k=0;k<n;k++) if(ans[k]) done++;
   const fin=document.getElementById("fin");
   if(done===n){
-    if(it.ta){ lastFin={ta:true}; finHTML(); return; }   // TAは時計を止めずにクイズへ（クイズに答え終わるまで測る）
+    if(it.ta){ const pc0=document.getElementById("pcard"); if(allOkNow()&&pc0&&!pc0.dataset.fan){ pc0.dataset.fan="1"; finSE(); } lastFin={ta:true}; finHTML(); return; }   // TAは時計を止めずにクイズへ（クイズに答え終わるまで測る）
     if(tEnd===null) tEnd=performance.now();
     clearInterval(taTimer);
     const E=evalSentence(it,ans,tEnd-tStart);
@@ -1976,7 +2005,7 @@ const CFG_ITEMS=[
   ["qng","クイズのまちがいOK数","1セットの中で、クイズを何問まちがえてもクリアにするか。",[0,1,2],v=>v?v+"問まで":"全問正解"],
   ["setS","1セットの問題数（1文）","1文の問題を1セットで何問やるか。",[3,5,7,10],v=>v+"問"],
   ["setP","1セットの問題数（2文以上）","長文を1セットで何問やるか。",[1,2,3,4,5],v=>v+"問"],
-  ["slashSnd","スラッシュが出るときの音","かたまりを全部フリックしてスラッシュが出たときの音。押すと試しに鳴ります。",[1,2,3,4,5,0],v=>["なし","① シュパン","② スパッ","③ シュッ（風切り）","④ シャキーン","⑤ ズバッ"][v]],
+  ["slashSnd2","スラッシュが出るときの音","かたまりを全部フリックしてスラッシュが出たときの音。押すと試しに鳴ります。",[6,1,2,3,4,5,0],v=>({0:"なし",1:"シュパン",2:"スパッ",3:"シュッ（風切り）",4:"シャキーン",5:"ズバッ",6:"シャララン"})[v]],
   ["kana","カタカナの読み","単語をフリックしたあとに、読み（カタカナ）を出すか。出さないほうがむずかしい。",[1,0],v=>v?"出す":"出さない"]];
 function settings(){ document.body.classList.remove("pg-home");
   const c=cfg();
@@ -1986,7 +2015,7 @@ function settings(){ document.body.classList.remove("pg-home");
     ${CFG_ITEMS.map(([k,t,note,opts,f])=>`<div class="card cfg"><div class="qh">${t}</div><div class="note">${note}</div>
       <div class="cfgopts">${opts.map(v=>`<button class="chip ${c[k]===v?"on":""}" data-ck="${k}" data-cv="${v}">${f(v)}${CFG_DEF[k]===v?"<small>★</small>":""}</button>`).join("")}</div></div>`).join("")}`;
   document.getElementById("back").onclick=home;
-  app.querySelectorAll("[data-ck]").forEach(b=>b.onclick=()=>{ mem.cfg=Object.assign(cfg(),{[b.dataset.ck]:+b.dataset.cv}); save(); applyCfg(); if(b.dataset.ck==="slashSnd") slashSE(true); settings(); });
+  app.querySelectorAll("[data-ck]").forEach(b=>b.onclick=()=>{ mem.cfg=Object.assign(cfg(),{[b.dataset.ck]:+b.dataset.cv}); save(); applyCfg(); if(b.dataset.ck==="slashSnd2") slashSE(true); settings(); });
   document.getElementById("cfgReset").onclick=()=>{ delete mem.cfg; save(); applyCfg(); settings(); };
 }
 
